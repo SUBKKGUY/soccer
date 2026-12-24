@@ -302,54 +302,6 @@ game.onUpdate(function () {
         rightKeeper.y -= 1
     }
 
-    if (isCPU && !(p2Tackling) && !(p2Stunned)) {
-        let scoreDiff = info.player1.score() - info.player2.score()
-        let difficulty = Math.max(0, Math.min(5, scoreDiff))
-        let currentCpuSpeed = p2Boosted ? 135 : (65 + difficulty * 8)
-
-        let aimOffsetX = Math.max(4, 10 - difficulty)
-        let destX = Math.min(152, ball.x + aimOffsetX)
-        let destY = ball.y
-
-        if (difficulty >= 2 && ball.x < 130) {
-            let goalAngle = Math.atan2(60 - ball.y, 3 - ball.x)
-            destX = ball.x - Math.cos(goalAngle) * 7
-            destY = ball.y - Math.sin(goalAngle) * 7
-        }
-
-        let moveAngle = Math.atan2(destY - p2.y, destX - p2.x)
-        let dxTarget = destX - p2.x
-        let dyTarget = destY - p2.y
-        let distToTarget = Math.sqrt(dxTarget * dxTarget + dyTarget * dyTarget)
-
-        if (distToTarget > 2) {
-            p2.vx = Math.cos(moveAngle) * currentCpuSpeed
-            p2.vy = Math.sin(moveAngle) * currentCpuSpeed
-        } else {
-            p2.vx = 0
-            p2.vy = 0
-        }
-
-        let dxBall = ball.x - p2.x
-        let dyBall = ball.y - p2.y
-        let distToBall = Math.sqrt(dxBall * dxBall + dyBall * dyBall)
-        if (distToBall < 15 && p2.x > ball.x - 2) {
-            if (randint(1, 100) <= (15 + difficulty * 15)) {
-                hitBall(p2, 200)
-                music.playTone(330, 50)
-            }
-        }
-
-        let dxP1 = ball.x - p1.x
-        let dyP1 = ball.y - p1.y
-        let p1DistToBall = Math.sqrt(dxP1 * dxP1 + dyP1 * dyP1)
-        if (p2CanTackle && p1DistToBall < 18 && distToBall > 16 && distToBall < 42) {
-            if (randint(1, 100) <= (2 + difficulty * 3)) {
-                triggerP2Tackle()
-            }
-        }
-    }
-
     ball.vx *= 0.97
     ball.vy *= 0.97
     if (ball.y <= 7) {
@@ -368,24 +320,61 @@ game.onUpdate(function () {
     }
 })
 
-game.onUpdateInterval(1000, function () {
-    if (!(isOvertime)) {
-        timeRemaining += 0 - 1
-        if (timeRemaining <= 0) {
-            if (info.player1.score() == info.player2.score()) {
-                isOvertime = true
-                game.splash("TIED! Next Goal Wins!")
-                resetPositions()
-            } else {
-                endMatch()
+// Fast, lag-free CPU AI loop (runs 20 times/sec instead of 60)
+let cpuKickCooldown = 0
+game.onUpdateInterval(50, function () {
+    if (cpuKickCooldown > 0) {
+        cpuKickCooldown -= 50
+    }
+    if (isCPU && !(p2Tackling) && !(p2Stunned)) {
+        let scoreDiff = info.player1.score() - info.player2.score()
+        let difficulty = Math.max(0, Math.min(5, scoreDiff))
+        let currentCpuSpeed = p2Boosted ? 135 : (65 + difficulty * 8)
+
+        let aimOffsetX = Math.max(4, 10 - difficulty)
+        let destX = Math.min(152, ball.x + aimOffsetX)
+        let destY = ball.y
+
+        if (difficulty >= 2 && ball.x < 130) {
+            let goalAngle = Math.atan2(60 - ball.y, 3 - ball.x)
+            destX = ball.x - Math.cos(goalAngle) * 7
+            destY = ball.y - Math.sin(goalAngle) * 7
+        }
+
+        let dxTarget = destX - p2.x
+        let dyTarget = destY - p2.y
+        let distSqTarget = dxTarget * dxTarget + dyTarget * dyTarget
+
+        if (distSqTarget > 4) {
+            let moveAngle = Math.atan2(dyTarget, dxTarget)
+            p2.vx = Math.cos(moveAngle) * currentCpuSpeed
+            p2.vy = Math.sin(moveAngle) * currentCpuSpeed
+        } else {
+            p2.vx = 0
+            p2.vy = 0
+        }
+
+        let dxBall = ball.x - p2.x
+        let dyBall = ball.y - p2.y
+        let distSqBall = dxBall * dxBall + dyBall * dyBall
+
+        // CPU Power Kick with 500ms cooldown so audio/physics never spam
+        if (cpuKickCooldown <= 0 && distSqBall < 225 && p2.x > ball.x - 2) {
+            if (randint(1, 100) <= (20 + difficulty * 15)) {
+                hitBall(p2, 200)
+                music.playTone(330, 50)
+                cpuKickCooldown = 500
+            }
+        }
+
+        let dxP1 = ball.x - p1.x
+        let dyP1 = ball.y - p1.y
+        let p1DistSq = dxP1 * dxP1 + dyP1 * dyP1
+        if (p2CanTackle && p1DistSq < 324 && distSqBall > 256 && distSqBall < 1764) {
+            if (randint(1, 100) <= (3 + difficulty * 4)) {
+                triggerP2Tackle()
             }
         }
     }
 })
 
-game.onUpdateInterval(8000, function () {
-    if (sprites.allOfKind(SpriteKind.PowerUp).length == 0) {
-        boost = sprites.create(boltImg, SpriteKind.PowerUp)
-        boost.setPosition(randint(30, 130), randint(20, 100))
-    }
-})
