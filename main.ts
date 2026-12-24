@@ -4,8 +4,13 @@ namespace SpriteKind {
     export const Keeper = SpriteKind.create()
     export const PowerUp = SpriteKind.create()
 }
-controller.player2.onButtonEvent(ControllerButton.B, ControllerButtonEvent.Pressed, function () {
-    if (p2CanTackle) {
+function restoreP2Movement() {
+    if (!(isCPU)) {
+        controller.player2.moveSprite(p2, p2Speed, p2Speed)
+    }
+}
+function triggerP2Tackle() {
+    if (p2CanTackle && !(p2Stunned)) {
         p2CanTackle = false
         p2Tackling = true
         music.playTone(180, 80)
@@ -16,20 +21,26 @@ controller.player2.onButtonEvent(ControllerButton.B, ControllerButtonEvent.Press
         pause(250)
         p2.setVelocity(0, 0)
         p2Tackling = false
-        controller.player2.moveSprite(p2, p2Speed, p2Speed)
+        restoreP2Movement()
         pause(2250)
         p2CanTackle = true
     }
+}
+controller.player2.onButtonEvent(ControllerButton.B, ControllerButtonEvent.Pressed, function () {
+    if (!(isCPU)) {
+        triggerP2Tackle()
+    }
 })
-function resetPositions () {
+function resetPositions() {
     p1.setPosition(45, 60)
     p2.setPosition(115, 60)
     leftKeeper.setPosition(11, 60)
     rightKeeper.setPosition(149, 60)
     ball.setPosition(80, 60)
     ball.setVelocity(0, 0)
+    p2.setVelocity(0, 0)
 }
-function makePlayerSprite (color: number) {
+function makePlayerSprite(color: number) {
     spriteImg = image.create(8, 8)
     spriteImg.fill(color)
     spriteImg.setPixel(0, 0, 0)
@@ -40,24 +51,25 @@ function makePlayerSprite (color: number) {
     spriteImg.setPixel(5, 2, 1)
     return spriteImg
 }
-// 5. Dribbling, Kicking & Keeper Deflections
-function hitBall (source: Sprite, power2: number) {
+function hitBall(source: Sprite, power2: number) {
     angle = Math.atan2(ball.y - source.y, ball.x - source.x)
     ball.vx = Math.cos(angle) * power2
     ball.vy = Math.sin(angle) * power2
 }
 controller.player2.onButtonEvent(ControllerButton.A, ControllerButtonEvent.Pressed, function () {
-    if (Math.abs(p2.x - ball.x) < 16 && Math.abs(p2.y - ball.y) < 16) {
-        hitBall(p2, 200)
-        music.playTone(330, 50)
+    if (!(isCPU)) {
+        if (Math.abs(p2.x - ball.x) < 16 && Math.abs(p2.y - ball.y) < 16) {
+            hitBall(p2, 200)
+            music.playTone(330, 50)
+        }
     }
 })
-// 8. Scoring & Sudden Death Check
-function endMatch () {
+function endMatch() {
+    let p2Name = isCPU ? "CPU" : "Player 2"
     if (info.player1.score() > info.player2.score()) {
         game.splash("Time Up! Player 1 Wins!")
     } else {
-        game.splash("Time Up! Player 2 Wins!")
+        game.splash("Time Up! " + p2Name + " Wins!")
     }
     game.reset()
 }
@@ -65,10 +77,10 @@ sprites.onOverlap(SpriteKind.Keeper, SpriteKind.Ball, function (keeper, soccerBa
     hitBall(keeper, 140)
     music.playTone(220, 40)
 })
-// Knockback & 1-Second Stun on Tackle Hit
 sprites.onOverlap(SpriteKind.Player, SpriteKind.Player, function (sprite1, sprite2) {
     if (p1Tackling && !(p2Tackling)) {
         p1Tackling = false
+        p2Stunned = true
         music.playTone(130, 120)
         p2.startEffect(effects.ashes, 800)
         angle4 = Math.atan2(p2.y - p1.y, p2.x - p1.x)
@@ -78,7 +90,8 @@ sprites.onOverlap(SpriteKind.Player, SpriteKind.Player, function (sprite1, sprit
         pause(200)
         p2.setVelocity(0, 0)
         pause(800)
-        controller.player2.moveSprite(p2, p2Speed, p2Speed)
+        p2Stunned = false
+        restoreP2Movement()
     } else if (p2Tackling && !(p1Tackling)) {
         p2Tackling = false
         music.playTone(130, 120)
@@ -106,15 +119,16 @@ sprites.onOverlap(SpriteKind.Player, SpriteKind.PowerUp, function (player2, boos
         p1Speed = 85
         controller.player1.moveSprite(p1, p1Speed, p1Speed)
     } else {
+        p2Boosted = true
         p2Speed = 135
-        controller.player2.moveSprite(p2, p2Speed, p2Speed)
+        restoreP2Movement()
         pause(4000)
+        p2Boosted = false
         p2Speed = 85
-        controller.player2.moveSprite(p2, p2Speed, p2Speed)
+        restoreP2Movement()
     }
 })
-// 2. Team Color Selection at Start
-function pickColor (playerLabel: string) {
+function pickColor(playerLabel: string) {
     choice = game.askForNumber("" + playerLabel + " Color: 1=Red 2=Blue 3=Yellow 4=Purple 5=Orange", 1)
     if (choice == 2) {
         return 8
@@ -130,7 +144,6 @@ function pickColor (playerLabel: string) {
     }
     return 2
 }
-// Power Kick (A Button: Q for P1, U for P2)
 controller.player1.onButtonEvent(ControllerButton.A, ControllerButtonEvent.Pressed, function () {
     if (Math.abs(p1.x - ball.x) < 16 && Math.abs(p1.y - ball.y) < 16) {
         hitBall(p1, 200)
@@ -138,13 +151,14 @@ controller.player1.onButtonEvent(ControllerButton.A, ControllerButtonEvent.Press
     }
 })
 sprites.onOverlap(SpriteKind.Ball, SpriteKind.Goal, function (soccerBall, goal) {
+    let p2Name = isCPU ? "CPU" : "Player 2"
     music.playTone(659, 150)
     if (goal == rightGoal) {
         info.player1.changeScoreBy(1)
         game.splash("GOAL! Player 1 Scores!")
     } else {
         info.player2.changeScoreBy(1)
-        game.splash("GOAL! Player 2 Scores!")
+        game.splash("GOAL! " + p2Name + " Scores!")
     }
     if (isOvertime) {
         endMatch()
@@ -152,7 +166,6 @@ sprites.onOverlap(SpriteKind.Ball, SpriteKind.Goal, function (soccerBall, goal) 
         resetPositions()
     }
 })
-// 6. Slide Tackle Mechanic (B Button: E for P1, O for P2)
 controller.player1.onButtonEvent(ControllerButton.B, ControllerButtonEvent.Pressed, function () {
     if (p1CanTackle) {
         p1CanTackle = false
@@ -181,6 +194,8 @@ let angle = 0
 let spriteImg: Image = null
 let angle3 = 0
 let p2Tackling = false
+let p2Stunned = false
+let p2Boosted = false
 let ball: Sprite = null
 let p2: Sprite = null
 let p1: Sprite = null
@@ -192,21 +207,18 @@ let p1CanTackle = false
 let p2Speed = 0
 let p1Speed = 0
 let isOvertime = false
-// 1. Setup Pitch & Variables
+let isCPU = false
+
 scene.setBackgroundColor(7)
 let field = image.create(160, 120)
 field.fill(7)
-// White lines
 field.drawRect(4, 4, 152, 112, 1)
-// Halfway line
 field.drawLine(80, 4, 80, 116, 1)
-// Center circle
 field.drawCircle(80, 60, 16, 1)
-// Left penalty box
 field.drawRect(4, 38, 16, 44, 1)
-// Right penalty box
 field.drawRect(140, 38, 16, 44, 1)
 scene.setBackgroundImage(field)
+
 let p1Color = 2
 let p2Color = 8
 p1Speed = 85
@@ -214,31 +226,40 @@ p2Speed = 85
 p1CanTackle = true
 p2CanTackle = true
 let timeRemaining = 90
+
+let modeChoice = game.askForNumber("Mode: 1 = vs CPU, 2 = 2 Players", 1)
+isCPU = (modeChoice != 2)
+
 p1Color = pickColor("P1")
-p2Color = pickColor("P2")
+p2Color = pickColor(isCPU ? "CPU" : "P2")
 if (p1Color == p2Color) {
     p2Color = (p1Color == 2) ? 8 : 2
 }
-// 3. Create Goals & AI Goalkeepers
+
 let leftGoalImg = image.create(5, 36)
 leftGoalImg.fill(1)
 let leftGoal = sprites.create(leftGoalImg, SpriteKind.Goal)
 leftGoal.setPosition(3, 60)
+
 let rightGoalImg = image.create(5, 36)
 rightGoalImg.fill(1)
 rightGoal = sprites.create(rightGoalImg, SpriteKind.Goal)
 rightGoal.setPosition(157, 60)
+
 leftKeeper = sprites.create(makePlayerSprite(p1Color), SpriteKind.Keeper)
 leftKeeper.setPosition(11, 60)
+
 rightKeeper = sprites.create(makePlayerSprite(p2Color), SpriteKind.Keeper)
 rightKeeper.setPosition(149, 60)
-// 4. Create Players & Ball
+
 p1 = sprites.create(makePlayerSprite(p1Color), SpriteKind.Player)
 p1.setStayInScreen(true)
 controller.player1.moveSprite(p1, p1Speed, p1Speed)
+
 p2 = sprites.create(makePlayerSprite(p2Color), SpriteKind.Player)
 p2.setStayInScreen(true)
-controller.player2.moveSprite(p2, p2Speed, p2Speed)
+restoreP2Movement()
+
 let ballImg = img`
     . . 1 1 1 . . 
     . 1 f 1 f 1 . 
@@ -252,7 +273,7 @@ ball = sprites.create(ballImg, SpriteKind.Ball)
 info.player1.setScore(0)
 info.player2.setScore(0)
 resetPositions()
-// 7. Speed Boost Power-Ups (Spawns every 8 seconds)
+
 let boltImg = img`
     . . . 5 5 . . 
     . . 5 5 . . . 
@@ -261,12 +282,13 @@ let boltImg = img`
     . . 5 5 . . . 
     . 5 5 . . . . 
     `
+
 game.onPaint(function () {
     let label = isOvertime ? "OT" : timeRemaining.toString() + "s"
     screen.fillRect(68, 1, 24, 10, 15)
     screen.print(label, 72, 2, 1)
 })
-// 10. Game Loop: AI Keepers, Ball Physics & Timer Display
+
 game.onUpdate(function () {
     targetY = Math.max(42, Math.min(78, ball.y))
     if (leftKeeper.y < targetY - 1) {
@@ -279,9 +301,58 @@ game.onUpdate(function () {
     } else if (rightKeeper.y > targetY + 1) {
         rightKeeper.y -= 1
     }
+
+    if (isCPU && !(p2Tackling) && !(p2Stunned)) {
+        let scoreDiff = info.player1.score() - info.player2.score()
+        let difficulty = Math.max(0, Math.min(5, scoreDiff))
+        let currentCpuSpeed = p2Boosted ? 135 : (65 + difficulty * 8)
+
+        let aimOffsetX = Math.max(4, 10 - difficulty)
+        let destX = Math.min(152, ball.x + aimOffsetX)
+        let destY = ball.y
+
+        if (difficulty >= 2 && ball.x < 130) {
+            let goalAngle = Math.atan2(60 - ball.y, 3 - ball.x)
+            destX = ball.x - Math.cos(goalAngle) * 7
+            destY = ball.y - Math.sin(goalAngle) * 7
+        }
+
+        let moveAngle = Math.atan2(destY - p2.y, destX - p2.x)
+        let dxTarget = destX - p2.x
+        let dyTarget = destY - p2.y
+        let distToTarget = Math.sqrt(dxTarget * dxTarget + dyTarget * dyTarget)
+
+        if (distToTarget > 2) {
+            p2.vx = Math.cos(moveAngle) * currentCpuSpeed
+            p2.vy = Math.sin(moveAngle) * currentCpuSpeed
+        } else {
+            p2.vx = 0
+            p2.vy = 0
+        }
+
+        let dxBall = ball.x - p2.x
+        let dyBall = ball.y - p2.y
+        let distToBall = Math.sqrt(dxBall * dxBall + dyBall * dyBall)
+        if (distToBall < 15 && p2.x > ball.x - 2) {
+            if (randint(1, 100) <= (15 + difficulty * 15)) {
+                hitBall(p2, 200)
+                music.playTone(330, 50)
+            }
+        }
+
+        let dxP1 = ball.x - p1.x
+        let dyP1 = ball.y - p1.y
+        let p1DistToBall = Math.sqrt(dxP1 * dxP1 + dyP1 * dyP1)
+        if (p2CanTackle && p1DistToBall < 18 && distToBall > 16 && distToBall < 42) {
+            if (randint(1, 100) <= (2 + difficulty * 3)) {
+                triggerP2Tackle()
+            }
+        }
+    }
+
     ball.vx *= 0.97
-ball.vy *= 0.97
-if (ball.y <= 7) {
+    ball.vy *= 0.97
+    if (ball.y <= 7) {
         ball.y = 7
         ball.vy = Math.abs(ball.vy)
     } else if (ball.y >= 113) {
@@ -296,7 +367,7 @@ if (ball.y <= 7) {
         ball.vx = 0 - Math.abs(ball.vx)
     }
 })
-// 9. Countdown Match Timer
+
 game.onUpdateInterval(1000, function () {
     if (!(isOvertime)) {
         timeRemaining += 0 - 1
@@ -311,6 +382,7 @@ game.onUpdateInterval(1000, function () {
         }
     }
 })
+
 game.onUpdateInterval(8000, function () {
     if (sprites.allOfKind(SpriteKind.PowerUp).length == 0) {
         boost = sprites.create(boltImg, SpriteKind.PowerUp)
