@@ -74,8 +74,11 @@ function endMatch() {
     game.reset()
 }
 sprites.onOverlap(SpriteKind.Keeper, SpriteKind.Ball, function (keeper, soccerBall) {
-    hitBall(keeper, 140)
-    music.playTone(220, 40)
+    if (game.runtime() - lastKeeperHit > 150) {
+        lastKeeperHit = game.runtime()
+        hitBall(keeper, 140)
+        music.playTone(220, 40)
+    }
 })
 sprites.onOverlap(SpriteKind.Player, SpriteKind.Player, function (sprite1, sprite2) {
     if (p1Tackling && !(p2Tackling)) {
@@ -107,7 +110,10 @@ sprites.onOverlap(SpriteKind.Player, SpriteKind.Player, function (sprite1, sprit
     }
 })
 sprites.onOverlap(SpriteKind.Player, SpriteKind.Ball, function (player2, soccerBall) {
-    hitBall(player2, 95)
+    if (game.runtime() - lastDribbleHit > 60) {
+        lastDribbleHit = game.runtime()
+        hitBall(player2, 95)
+    }
 })
 sprites.onOverlap(SpriteKind.Player, SpriteKind.PowerUp, function (player2, boost) {
     boost.destroy(effects.confetti, 200)
@@ -208,6 +214,9 @@ let p2Speed = 0
 let p1Speed = 0
 let isOvertime = false
 let isCPU = false
+let lastKeeperHit = 0
+let lastDribbleHit = 0
+let cpuKickCooldown = 0
 
 scene.setBackgroundColor(7)
 let field = image.create(160, 120)
@@ -320,11 +329,9 @@ game.onUpdate(function () {
     }
 })
 
-// Fast, lag-free CPU AI loop (runs 20 times/sec instead of 60)
-let cpuKickCooldown = 0
-game.onUpdateInterval(50, function () {
+game.onUpdateInterval(60, function () {
     if (cpuKickCooldown > 0) {
-        cpuKickCooldown -= 50
+        cpuKickCooldown -= 60
     }
     if (isCPU && !(p2Tackling) && !(p2Stunned)) {
         let scoreDiff = info.player1.score() - info.player2.score()
@@ -358,7 +365,6 @@ game.onUpdateInterval(50, function () {
         let dyBall = ball.y - p2.y
         let distSqBall = dxBall * dxBall + dyBall * dyBall
 
-        // CPU Power Kick with 500ms cooldown so audio/physics never spam
         if (cpuKickCooldown <= 0 && distSqBall < 225 && p2.x > ball.x - 2) {
             if (randint(1, 100) <= (20 + difficulty * 15)) {
                 hitBall(p2, 200)
@@ -378,3 +384,24 @@ game.onUpdateInterval(50, function () {
     }
 })
 
+game.onUpdateInterval(1000, function () {
+    if (!(isOvertime)) {
+        timeRemaining += 0 - 1
+        if (timeRemaining <= 0) {
+            if (info.player1.score() == info.player2.score()) {
+                isOvertime = true
+                game.splash("TIED! Next Goal Wins!")
+                resetPositions()
+            } else {
+                endMatch()
+            }
+        }
+    }
+})
+
+game.onUpdateInterval(8000, function () {
+    if (sprites.allOfKind(SpriteKind.PowerUp).length == 0) {
+        boost = sprites.create(boltImg, SpriteKind.PowerUp)
+        boost.setPosition(randint(30, 130), randint(20, 100))
+    }
+})
